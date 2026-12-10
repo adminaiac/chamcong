@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Bảng công AIAC</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="hd red"><img src="logo.png" alt="AIAC"><h1>BẢNG CÔNG CÁ NHÂN</h1></div>
+<div class="wrap">
+  <div class="card">
+    <label for="ma">Họ tên</label>
+    <select id="ma"><option value="">Đang tải danh sách…</option></select>
+    <label for="pin">Mã PIN</label>
+    <input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="4 số cuối số điện thoại" autocomplete="off">
+    <label for="thang">Tháng</label>
+    <input id="thang" type="month">
+    <button class="btn1" id="bXem" onclick="xem()">XEM BẢNG CÔNG</button>
+    <div id="msg" class="msg"></div>
+  </div>
+  <div id="kq"></div>
+  <div class="links">
+    <a class="back" href="./">← Về trang chấm công</a>
+    <a class="np" id="lnkNghi" href="#" target="_blank" rel="noopener">📝 Làm phiếu nghỉ</a>
+  </div>
+</div>
+<script src="api.js"></script>
+<script>
+var d = new Date(); $('thang').value = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2);
+$('lnkNghi').href = AIAC_FORM_NGHI;
+function bao(loai, t) { var m = $('msg'); m.className = 'msg ' + loai; m.innerHTML = t; }
+
+aiacApi('dsNhanVienXem').then(function (r) {
+  var s = $('ma'); s.innerHTML = '<option value="">— Chọn tên —</option>';
+  (r.ds || []).forEach(function (n) { var o = document.createElement('option'); o.value = n.ma; o.textContent = n.ten; s.appendChild(o); });
+  var m = docMa(); if (m) s.value = m;
+}).catch(function (e) { $('ma').innerHTML = '<option value="">Không kết nối được</option>'; bao('err', 'Không kết nối được máy chủ. Tải lại trang.'); });
+
+function xem() {
+  var ma = $('ma').value, pin = $('pin').value.trim();
+  if (!ma || !pin) return bao('err', 'Vui lòng chọn tên và nhập mã PIN.');
+  luuMa(ma);
+  $('bXem').disabled = true; $('bXem').textContent = 'Đang tải…'; bao('wait', '⏳ Đang tải bảng công…');
+  aiacApi('xemBangCong', { ma: ma, pin: pin, thang: $('thang').value }).then(hien)
+    .catch(function (e) { hien({ ok: false, msg: 'Không kết nối được máy chủ: ' + e.message }); });
+}
+function hien(r) {
+  $('bXem').disabled = false; $('bXem').textContent = 'XEM BẢNG CÔNG';
+  if (!r.ok) { bao('err', esc(r.msg)); $('kq').innerHTML = ''; return; }
+  $('msg').className = 'msg';
+  var t = r.tk;
+  function tile(n, l, bad) { return '<div class="tile' + (bad && n > 0 ? ' bad' : '') + '"><b>' + n + '</b><span>' + l + '</span></div>'; }
+  var h = '<div class="card"><div style="font-weight:bold;margin-bottom:8px">' + esc(r.ten) + ' · Tháng ' + esc(r.thang) + '</div><div class="tiles">'
+    + tile(t.cong, 'Ngày đi làm') + tile(t.nghi, 'Nghỉ có phiếu') + tile(t.muon, 'Đi muộn', 1)
+    + tile(t.som, 'Về sớm', 1) + tile(t.khong, 'Không chấm công', 1) + tile(t.thieu, 'Thiếu giờ vào/ra', 1)
+    + '</div><p class="note">Giờ làm ' + esc(r.gio) + ' · Muộn/sớm tính khi quá ' + esc(r.choPhep) + ' phút</p></div>';
+  h += '<div class="card" style="padding:6px"><table><tr><th>Ngày</th><th>Vào</th><th>Ra</th><th>Ghi chú</th></tr>';
+  r.rows.forEach(function (x) {
+    h += '<tr class="' + esc(x.loai) + '"><td>' + esc(x.thu) + '<br>' + esc(x.ngay) + '</td><td>' + esc(x.vao || '–') + '</td><td>' + esc(x.ra || '–') + '</td><td class="tt">' + esc(x.tt) + '</td></tr>';
+  });
+  h += '</table></div>';
+  $('kq').innerHTML = h;
+}
+</script>
+</body>
+</html>

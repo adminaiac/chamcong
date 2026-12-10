@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Chấm công AIAC</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="hd">
+  <img src="logo.png" alt="AIAC">
+  <div class="ct">Công ty TNHH AIAC</div>
+  <div class="gio">Giờ làm: 08:00 – 12:00 · 13:30 – 17:30 (Thứ 2 – Thứ 6)</div>
+</div>
+<div class="wrap">
+  <div class="clock"><div class="t" id="gio">--:--:--</div><div class="d" id="ngay"></div></div>
+  <div class="card">
+    <label for="ma">Nhân viên</label>
+    <select id="ma"><option value="">Đang tải danh sách…</option></select>
+    <label for="pin">Mã PIN</label>
+    <input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="4 số cuối số điện thoại" autocomplete="off">
+    <div class="btns">
+      <button id="bVao" onclick="cham('Vào')" disabled>VÀO CA</button>
+      <button id="bRa" onclick="cham('Ra')" disabled>RA CA</button>
+    </div>
+    <div id="msg" class="msg"></div>
+  </div>
+  <p class="note">Cần bật định vị (GPS) và cho phép trình duyệt dùng vị trí.</p>
+  <div class="links">
+    <a class="bc" href="bangcong.html">📅 Xem bảng công của tôi</a>
+    <a class="np" id="lnkNghi" href="#" target="_blank" rel="noopener">📝 Làm phiếu nghỉ</a>
+  </div>
+</div>
+<script src="api.js"></script>
+<script>
+var THU = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+function p2(n) { return ('0' + n).slice(-2); }
+function dongHo() {
+  var d = new Date();
+  $('gio').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+  $('ngay').textContent = THU[d.getDay()] + ', ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
+}
+dongHo(); setInterval(dongHo, 1000);
+$('lnkNghi').href = AIAC_FORM_NGHI;
+
+function bao(loai, html) { var m = $('msg'); m.className = 'msg ' + loai; m.innerHTML = html; }
+function khoa(b) { $('bVao').disabled = b; $('bRa').disabled = b; }
+
+// Danh sách nhân viên
+aiacApi('info').then(function (r) {
+  var s = $('ma');
+  if (!r.ok) { s.innerHTML = '<option value="">Không tải được danh sách</option>'; bao('err', esc(r.msg || 'Lỗi tải dữ liệu')); return; }
+  s.innerHTML = '<option value="">— Chọn tên —</option>';
+  (r.ds || []).forEach(function (n) { var o = document.createElement('option'); o.value = n.ma; o.textContent = n.ten; s.appendChild(o); });
+  var m = docMa(); if (m) s.value = m;
+  khoa(false);
+}).catch(function (e) {
+  $('ma').innerHTML = '<option value="">Không kết nối được</option>';
+  bao('err', 'Không kết nối được máy chủ. Kiểm tra mạng rồi tải lại trang.<br><small>' + esc(e.message) + '</small>');
+});
+
+// Nhận diện điện thoại (hệ điều hành + màn hình), giống nhau dù dùng trình duyệt nào
+var MODEL = '';
+try {
+  if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+    navigator.userAgentData.getHighEntropyValues(['model', 'platform']).then(function (v) { MODEL = (v.platform || '') + ' ' + (v.model || ''); });
+  }
+} catch (e) {}
+function heDieuHanh() {
+  var u = navigator.userAgent;
+  if (/iPhone|iPad|iPod/i.test(u)) return 'iOS';
+  if (/Android/i.test(u)) return 'Android';
+  if (/Windows/i.test(u)) return 'Windows';
+  if (/Mac OS X|Macintosh/i.test(u)) return 'Mac';
+  return 'Khác';
+}
+function maMay() {
+  var w = screen.width, h = screen.height;
+  return heDieuHanh() + '|' + Math.min(w, h) + 'x' + Math.max(w, h) + '|' + (window.devicePixelRatio || 1);
+}
+function tenMay() {
+  if (MODEL.trim()) return MODEL.trim();
+  var u = navigator.userAgent, m = u.match(/\(([^)]+)\)/);
+  return m ? m[1] : u.slice(0, 60);
+}
+
+function cham(loai) {
+  var ma = $('ma').value, pin = $('pin').value.trim();
+  if (!ma) return bao('err', 'Vui lòng chọn tên.');
+  if (!pin) return bao('err', 'Vui lòng nhập mã PIN.');
+  luuMa(ma);
+  if (!navigator.geolocation) return bao('err', 'Trình duyệt không hỗ trợ định vị.');
+  khoa(true);
+  bao('wait', '📍 Đang lấy vị trí…');
+  navigator.geolocation.getCurrentPosition(function (pos) {
+    bao('wait', '⏳ Đang gửi chấm công…');
+    aiacApi('chamCong', {
+      ma: ma, pin: pin, loai: loai,
+      lat: pos.coords.latitude, lng: pos.coords.longitude, acc: Math.round(pos.coords.accuracy || 0),
+      dev: maMay(), model: tenMay()
+    }).then(function (r) {
+      khoa(false);
+      if (r.ok) { $('pin').value = ''; bao('ok', '<b class="big">✅ ' + esc(r.tieuDe || 'Chấm công thành công!') + '</b>' + esc(r.msg || '').replace(/\n/g, '<br>')); }
+      else bao('err', '⚠️ ' + esc(r.msg || 'Không chấm được công.'));
+    }).catch(function (e) {
+      khoa(false);
+      bao('err', 'Không gửi được. Kiểm tra mạng rồi thử lại.<br><small>' + esc(e.message) + '</small>');
+    });
+  }, function (err) {
+    khoa(false);
+    var t = err.code === 1 ? 'Bạn chưa cho phép dùng vị trí. Vào cài đặt trình duyệt → cho phép Vị trí cho trang này, rồi thử lại.'
+          : err.code === 3 ? 'Lấy vị trí quá lâu. Ra gần cửa sổ / bật GPS rồi thử lại.'
+          : 'Không lấy được vị trí. Bật GPS (Vị trí chính xác) rồi thử lại.';
+    bao('err', '📍 ' + t);
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+}
+</script>
+</body>
+</html>
